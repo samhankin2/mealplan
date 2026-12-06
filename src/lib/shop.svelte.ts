@@ -10,7 +10,32 @@ export const shop = $state({
   data: null as ShoppingWeek | null,
   error: '',
   pending: new Set<string>(), // ticks waiting for signal
+  asking: new Set<string>(), // meals whose ingredients AI is writing
 })
+
+const asked = new Set<string>() // asked once this visit, answered or not
+
+/**
+ * Meals on the list with no usual ingredients yet: ask the server for them
+ * (AI, the first time only; the server saves the answer). One at a time.
+ */
+export async function prefillUsual(): Promise<void> {
+  const data = shop.data
+  if (!data) return
+  for (const n of data.nights) {
+    if (asked.has(n.dishId) || (data.usual[n.dishId] ?? []).length) continue
+    asked.add(n.dishId)
+    shop.asking = new Set([...shop.asking, n.dishId])
+    try {
+      const { usual } = await api.suggestUsual(n.dishId, n.optionIds)
+      if (shop.data && usual.length) shop.data.usual = { ...shop.data.usual, [n.dishId]: usual }
+    } catch {
+      // No AI or no signal: the builder still takes typed items.
+    } finally {
+      shop.asking = new Set([...shop.asking].filter((d) => d !== n.dishId))
+    }
+  }
+}
 
 let current: Day | null = null
 
@@ -24,7 +49,10 @@ export async function loadShop(week: Day): Promise<void> {
     // Ticks still waiting for signal win over what the server has.
     const waiting = readOutbox()
     for (const item of data.items) if (item.id in waiting) item.checked = waiting[item.id]
+    // Keep what AI just wrote if this copy was read before it was saved.
+    if (shop.data?.week === week) for (const [id, u] of Object.entries(shop.data.usual)) if (!data.usual[id]?.length && u.length) data.usual[id] = u
     shop.data = data
+    void prefillUsual()
   } catch (e) {
     if (!shop.data) shop.error = e instanceof Error ? e.message : String(e)
   }

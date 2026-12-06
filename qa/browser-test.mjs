@@ -544,11 +544,11 @@ try {
     await press('Enter')
   }
   await addWant(`${wantName.toLowerCase()}, the way we had it at the pub`)
-  ok('want pad: Return adds the line, as typed', await until(`document.querySelectorAll('.pad .want:not(.new)').length === 1 && document.querySelector('.pad .want textarea').value.endsWith('at the pub')`), await text('.pad'))
+  ok('want pad: Return adds the line, as typed', await until(`document.querySelectorAll('.pad .want:not(.new)').length === 1 && document.querySelector('.pad .want:not(.new) textarea').value.endsWith('at the pub')`), await text('.pad'))
   ok('want pad: the new line is ready for the next one', await evaluate(`return document.activeElement === document.querySelector('.pad .new textarea') && document.querySelector('.pad .new textarea').value === ''`))
   ok('want pad: the meal is found under the words', await until(`document.querySelector('.pad .want .matched')?.innerText === ${JSON.stringify(wantName)}`), await text('.pad'))
   await click('.pad .want:not(.new) .how')
-  ok('want pad: tap to say how much', await until(`/Really want/.test(document.querySelector('.pad .want .how')?.innerText ?? '')`))
+  ok('want pad: tap to say how much', await until(`/Really want/.test(document.querySelector('.pad .want:not(.new) .how')?.innerText ?? '')`))
   ok('want pad: saved for both phones', await (async () => { for (let i = 0; i < 30; i++) { const w = (await http('GET', '/api/planner/wants', chloe.token)).wants; if (w[0]?.level === 3) return true; await sleep(150) } return false })())
   await evaluate(`location.hash = '#/ideas/${localDay(28)}'; return true`)
   ok('want pad: really wanting it puts it top of the ideas', await until(`document.querySelector('.idea h2')?.innerText.startsWith(${JSON.stringify(wantName)}) && /really want/i.test(document.querySelector('.idea .headline')?.innerText ?? '')`), await text('.idea'))
@@ -556,7 +556,7 @@ try {
   await evaluate(`location.hash = '#/want'; return true`)
   await until(`document.querySelector('.pad .new textarea')`)
   await addWant('miso eggplant from the ottolenghi book')
-  ok('want pad: words that are no meal stay a note', await until(`[...document.querySelectorAll('.pad .want:not(.new)')].length === 2 && /Add as new meal/.test([...document.querySelectorAll('.pad .want:not(.new)')][1].innerText)`), await text('.pad'))
+  ok('want pad: words that are no meal stay a note', await until(`[...document.querySelectorAll('.pad .want:not(.new)')].length === 2 && /Add as new meal/.test([...document.querySelectorAll('.pad .want:not(.new)')][0].innerText)`), await text('.pad'))
   await shot('13b-want-pad.png')
   // Plan it: straight onto this week (or next, if this week is full)
   const planFrom = async (i) => {
@@ -567,15 +567,16 @@ try {
     return day
   }
   const allNights = async () => { const out = []; for (const w of [0, 7, 14, 21, 28, 35]) out.push(...(await http('GET', `/api/planner/week?start=${localDay(w)}`, sam.token)).week.entries); return out }
-  const day1 = await planFrom(0)
-  ok('want: Plan it puts the meal on a free night', await until(`/On ${day1}/.test([...document.querySelectorAll('.pad .want:not(.new)')][0].querySelector('.done')?.innerText ?? '')`), await evaluate(`return [...document.querySelectorAll('.pad .want:not(.new)')][0].innerText`))
+  // Newest first, under the box at the top: the miso note, then the pub one.
+  const day1 = await planFrom(1)
+  ok('want: Plan it puts the meal on a free night', await until(`/On ${day1}/.test([...document.querySelectorAll('.pad .want:not(.new)')][1].querySelector('.done')?.innerText ?? '')`), await evaluate(`return [...document.querySelectorAll('.pad .want:not(.new)')][1].innerText`))
   ok('want: planned with the meal and the words', (await allNights()).some((e) => e.dishId && /at the pub/.test(e.raw ?? '')))
-  await planFrom(1)
-  ok('want: words with no meal go on as a note', await until(`Boolean([...document.querySelectorAll('.pad .want:not(.new)')][1].querySelector('.done'))`) && (await allNights()).some((e) => !e.dishId && /miso eggplant/.test(e.raw ?? '')))
+  await planFrom(0)
+  ok('want: words with no meal go on as a note', await until(`Boolean([...document.querySelectorAll('.pad .want:not(.new)')][0].querySelector('.done'))`) && (await allNights()).some((e) => !e.dishId && /miso eggplant/.test(e.raw ?? '')))
   ok('phone: no horizontal overflow with the want pad', (await overflow()) <= 0, String(await overflow()))
   // Emptying a line removes it; Remove does too
-  const second = `[...document.querySelectorAll('.pad .want:not(.new) textarea')][1]`
-  await evaluate(`const el = ${second}; el.focus(); return true`)
+  const top = `[...document.querySelectorAll('.pad .want:not(.new) textarea')][0]` // the first line under the box (2nd child)
+  await evaluate(`const el = ${top}; el.focus(); return true`)
   await type('.pad .want:not(.new):nth-child(2) textarea', '')
   await evaluate(`document.activeElement.blur(); return true`)
   ok('want pad: an emptied line goes', await until(`document.querySelectorAll('.pad .want:not(.new)').length === 1`))
@@ -638,6 +639,9 @@ try {
   ok('shop: says which nights it shops for', await until(`/For the plan/.test(document.querySelector('.range')?.innerText ?? '') && /7 nights/.test(document.querySelector('.range')?.innerText ?? '')`), await text('.range'))
   ok('shop: builder starts at the first meal night', await until(`/Fried rice/i.test(document.querySelector('#step-title')?.innerText ?? '')`), await text('#step-title'))
   ok('shop: out night skipped (4 meal nights + extras)', /1 of 5/.test(await text('.progress')), await text('.progress'))
+  ok('shop: a meal never shopped for comes with ingredients from AI', await until(`/Ingredients/.test(document.querySelector('.usual')?.innerText ?? '') && [...document.querySelectorAll('.usual .chip')].some((c) => /rice/i.test(c.innerText))`), await text('.step'))
+  ok('shop: AI ingredients are saved for next time', await (async () => { for (let i = 0; i < 20; i++) { const s = await http('GET', `/api/planner/shopping?week=${planWeek}`, sam.token); if (Object.values(s.usual).some((u) => u.some((x) => x.ai && /rice/i.test(x.name)))) return true; await sleep(150) } return false })())
+  await shot('15a-shop-ai-ingredients.png')
   const addTyped = async (value) => {
     await type('#add-item', value)
     await evaluate(`document.querySelector('.add button[type=submit]').click(); return true`)

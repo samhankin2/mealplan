@@ -1,5 +1,5 @@
 import { getToken } from './auth'
-import type { Day, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, User, WantLevel, WantLine, Week } from './types'
+import type { Day, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantLevel, WantLine, Week } from './types'
 
 declare global {
   interface Window {
@@ -316,6 +316,11 @@ export const api = {
 
   shopping(week: Day, options?: RequestOptions): Promise<Ok & ShoppingWeek> {
     return request(`/planner/shopping?week=${encodeURIComponent(week)}`, {}, options)
+  },
+
+  /** A meal we've never shopped for: its ingredients from AI, saved on the server as its usual. */
+  suggestUsual(dishId: string, optionIds: string[]): Promise<Ok & { usual: UsualItem[] }> {
+    return request(`/planner/shopping/usual/${encodeURIComponent(dishId)}`, { method: 'POST', body: { optionIds } }, { timeoutMs: 40_000 })
   },
 
   addShoppingItem(body: { week: Day; name: string; qty?: string | null; dishId?: string | null; section?: Section | null }): Promise<Ok & { item: ShoppingItem }> {

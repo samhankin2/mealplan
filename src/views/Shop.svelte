@@ -153,7 +153,9 @@
 
       {#if usual.length}
         <div class="usual">
-          <p class="label">The usual <span class="muted">(untick what you've got)</span></p>
+          <p class="label">
+            {usual.every((u) => u.ai) ? 'Ingredients' : 'The usual'} <span class="muted">(untick what you've got)</span>
+          </p>
           <div class="chips">
             {#each usual as u (u.name)}
               <button
@@ -167,7 +169,10 @@
           <button type="button" class="btn" disabled={usual.every((u) => skipUsual.has(u.name))} onclick={() => void addUsual()}>
             Add {usual.filter((u) => !skipUsual.has(u.name)).length} to the list
           </button>
+          {#if usual.some((u) => u.ai)}<p class="muted small">First list from AI, saved for next time. What you add becomes the usual.</p>{/if}
         </div>
+      {:else if shop.asking.has(night.dishId)}
+        <div class="usual"><p class="muted small" role="status">Getting the ingredients…</p></div>
       {/if}
 
       <form class="add" onsubmit={(e) => { e.preventDefault(); void addTyped(night.dishId, typed, () => (typed = '')) }}>

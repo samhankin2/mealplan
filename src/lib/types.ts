@@ -178,5 +178,12 @@ export interface ShoppingWeek {
   to: Day // the last night it shops for
   items: ShoppingItem[]
   nights: { entryId: string; date: Day; dishId: string; optionIds: string[] }[] // meal nights to shop for
-  usual: Record<string, { name: string; qty: string | null }[]> // what each meal needed last time
+  usual: Record<string, UsualItem[]> // what each meal needed last time (or AI's first list for it)
+}
+
+/** One of a meal's usual ingredients. `ai`: suggested by AI the first time, not yet put on a list. */
+export interface UsualItem {
+  name: string
+  qty: string | null
+  ai: boolean
 }

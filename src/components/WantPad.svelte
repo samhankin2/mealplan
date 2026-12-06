@@ -26,6 +26,8 @@
 
   const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
   const nextLevel = (l: WantLevel): WantLevel => (l === 3 ? 1 : ((l + 1) as WantLevel))
+  // The box is at the top, so what you just added shows right under it.
+  const newestFirst = $derived([...wants.list].reverse())
   const twoOfUs = $derived((app.household?.members.length ?? 0) > 1)
   const nameOf = (id: string | null) => app.household?.members.find((m) => m.id === id)
 
@@ -137,7 +139,26 @@
   {#if wants.error}<p class="error" role="alert">{wants.error}</p>{/if}
 
   <ul class="lines">
-    {#each wants.list as w (w.id)}
+    <li class="want new" class:saving={saving.new}>
+      <div class="row">
+        <textarea
+          class="line"
+          rows="1"
+          bind:value={draft}
+          bind:this={draftEl}
+          oninput={(e) => grow(e.currentTarget)}
+          onkeydown={onDraftKey}
+          onblur={(e) => !(e.relatedTarget as HTMLElement | null)?.classList.contains('how-new') && void addDraft()}
+          placeholder={wants.list.length ? 'Add another' : 'A meal, a recipe, a note…'}
+          aria-label="Add something you want to make"
+          autocapitalize="sentences"
+          enterkeyhint="enter"></textarea>
+        <button type="button" class="how how-new" onclick={() => (draftLevel = nextLevel(draftLevel))} aria-label={`How much, for the next one: ${levelLabel(draftLevel)}. Tap to change`}>
+          {@render pips(draftLevel)}<span>{levelLabel(draftLevel)}</span>
+        </button>
+      </div>
+    </li>
+    {#each newestFirst as w (w.id)}
       {@const matched = mealText(w)}
       {@const who = twoOfUs ? nameOf(w.createdBy) : undefined}
       <li class={`want level-${w.level}`} class:saving={saving[w.id]}>
@@ -176,25 +197,6 @@
         </p>
       </li>
     {/each}
-    <li class="want new" class:saving={saving.new}>
-      <div class="row">
-        <textarea
-          class="line"
-          rows="1"
-          bind:value={draft}
-          bind:this={draftEl}
-          oninput={(e) => grow(e.currentTarget)}
-          onkeydown={onDraftKey}
-          onblur={(e) => !(e.relatedTarget as HTMLElement | null)?.classList.contains('how-new') && void addDraft()}
-          placeholder={wants.list.length ? 'Add another' : 'A meal, a recipe, a note…'}
-          aria-label="Add something you want to make"
-          autocapitalize="sentences"
-          enterkeyhint="enter"></textarea>
-        <button type="button" class="how how-new" onclick={() => (draftLevel = nextLevel(draftLevel))} aria-label={`How much, for the next one: ${levelLabel(draftLevel)}. Tap to change`}>
-          {@render pips(draftLevel)}<span>{levelLabel(draftLevel)}</span>
-        </button>
-      </div>
-    </li>
   </ul>
   {#if notice}<p class="error small" role="alert">{notice}</p>{/if}
 </section>
