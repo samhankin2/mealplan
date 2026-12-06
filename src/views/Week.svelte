@@ -458,6 +458,7 @@
 
   <div class="more">
     <a class="btn shop-link" href={`#/shop/${run.start}`}>Shopping list</a>
+    <a class="chicken-link" href="#/chicken">Lunches</a>
     <a class="freezer-link" href="#/freezer">Freezer{frozenPortions ? `: ${frozenPortions} portion${frozenPortions === 1 ? '' : 's'}` : ''}</a>
     {#if review.pending > 0}
       <a class="review-link" href="#/review">Review last week ({review.pending})</a>
@@ -797,6 +798,7 @@
     margin-top: 1.5rem;
   }
   .freezer-link,
+  .chicken-link,
   .review-link {
     color: var(--pepper);
     font-weight: 650;

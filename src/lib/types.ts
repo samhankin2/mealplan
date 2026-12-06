@@ -179,6 +179,7 @@ export interface ShoppingWeek {
   items: ShoppingItem[]
   nights: { entryId: string; date: Day; dishId: string; optionIds: string[] }[] // meal nights to shop for
   usual: Record<string, UsualItem[]> // what each meal needed last time (or AI's first list for it)
+  lunches?: ShoppingLunch[] // my office lunches on these days
 }
 
 /** One of a meal's usual ingredients. `ai`: suggested by AI the first time, not yet put on a list. */
@@ -186,4 +187,63 @@ export interface UsualItem {
   name: string
   qty: string | null
   ai: boolean
+}
+
+/* ---------- the chicken portal ---------- */
+
+export type FlavourStatus = 'have' | 'try'
+
+export interface Side {
+  name: string
+  ai: boolean // suggested by AI, not one we added
+}
+
+/** A chicken flavour for lunches: "Harissa", "Bulgogi". */
+export interface Flavour {
+  id: string
+  name: string
+  status: FlavourStatus // have = we make it; try = want to try it
+  stars: number | null
+  sides: Side[]
+  archived: boolean
+  made: number // lunches of it up to today
+  lastDate: Day | null
+  nextDate: Day | null // the next one planned
+}
+
+export interface FlavourNote {
+  id: string
+  body: string
+  createdBy: string | null
+  createdAt: string
+}
+
+export interface FlavourDetail extends Flavour {
+  notes: FlavourNote[] // the experiment log, newest first
+  lunches: { date: Day; side: string | null; userId: string }[]
+}
+
+export interface Lunch {
+  date: Day
+  kind: 'chicken' | 'other'
+  flavourId: string | null
+  side: string | null
+  note: string | null // what it is, when it isn't chicken
+}
+
+export interface ChickenData {
+  from: Day
+  to: Day
+  officeDays: number[] // 0 = Monday
+  flavours: Flavour[]
+  lunches: Lunch[]
+}
+
+/** A lunch as words, on the shopping list builder. */
+export interface ShoppingLunch {
+  date: Day
+  kind: 'chicken' | 'other'
+  flavour: string | null
+  side: string | null
+  note: string | null
 }

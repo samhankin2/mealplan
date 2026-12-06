@@ -698,6 +698,43 @@ try {
   const newest = ((await http('GET', '/api/planner/plans', sam.token)).plans ?? [])[0]
   ok('shop: the tab opens the current plan', await until(`/For the plan/.test(document.querySelector('.range')?.innerText ?? '') && /${newest.nights} nights?/.test(document.querySelector('.range')?.innerText ?? '')`), await text('.range'))
 
+  /* ---------- The chicken portal ---------- */
+  await evaluate(`location.hash = '#/chicken'; return true`)
+  ok('chicken: its own tab', await until(`document.querySelector('h1')?.innerText === 'Chicken' && document.querySelector('.tabs a[aria-current="page"]')?.innerText.includes('Chicken')`))
+  ok('chicken: asks for office days first', await until(`/Pick the days you take lunch in/.test(document.body.innerText)`))
+  await evaluate(`[...document.querySelectorAll('.office .pill')].filter((b) => ['Tue', 'Thu'].includes(b.innerText)).forEach((b) => b.click()); return true`)
+  ok('chicken: Tuesday and Thursday saved', await (async () => { for (let i = 0; i < 30; i++) { const r = await http('GET', `/api/planner/chicken?from=${localDay(0)}&to=${localDay(13)}`, sam.token); if (JSON.stringify(r.officeDays) === '[1,3]') return true; await sleep(150) } return false })())
+  await type('#new-flavours', 'Harissa\nBulgogi\nPeri peri\nChicken tikka')
+  await click('.new-flavours .btn-primary')
+  ok('chicken: flavours pasted as a list', await until(`document.querySelectorAll('.flavours .flavour').length === 4`), await text('section:last-of-type'))
+  ok('chicken: office days listed to plan', await until(`document.querySelectorAll('.lunches .lunch').length >= 2`), await text('.lunches'))
+  await evaluate(`[...document.querySelectorAll('button')].find((b) => /^Suggest \\d+ lunch/.test(b.innerText)).click(); return true`)
+  ok('chicken: Suggest fills every office day', await until(`document.querySelectorAll('.lunch:not(.planned)').length === 0 && /Planned \\d+ lunch/.test(document.body.innerText)`, 15000), await text('.lunches'))
+  ok('chicken: each lunch is chicken, rice and a side', await evaluate(`return [...document.querySelectorAll('.lunch .what')].every((w) => /chicken, rice, \\S/i.test(w.innerText))`), await text('.lunches'))
+  await shot('20-chicken.png')
+  // Change one lunch to something else
+  await click('.lunch .lunch-head')
+  await until(`document.querySelector('.lunch .edit')`)
+  await type('.lunch .edit input[id^="other-"]', 'Leftover dahl')
+  await evaluate(`[...document.querySelectorAll('.lunch .edit button')].find((b) => b.innerText === 'Save').click(); return true`)
+  ok('chicken: a lunch can be something else', await until(`document.querySelector('.lunch .what')?.innerText === 'Leftover dahl'`), await text('.lunches'))
+  // A flavour's own page: sides from AI, kept, notes, stars
+  await evaluate(`[...document.querySelectorAll('.flavour')].find((a) => a.innerText.includes('Chicken tikka')).click(); return true`)
+  ok('flavour: its own page', await until(`document.querySelector('#flavour-name')?.value === 'Chicken tikka'`))
+  ok('flavour: sides need not be salads', await until(`[...document.querySelectorAll('.sides .sname')].some((s) => s.innerText === 'Cauliflower curry')`), await text('main'))
+  await evaluate(`[...document.querySelectorAll('.sides li')].find((l) => l.innerText.includes('Cauliflower curry')).querySelector('.link').click(); return true`)
+  ok('flavour: keep an AI side', await until(`![...document.querySelectorAll('.sides li.ai')].some((l) => l.innerText.includes('Cauliflower curry'))`))
+  await type('#new-note', 'Yoghurt marinade overnight, much better')
+  await click('.note-form .btn-primary')
+  ok('flavour: experiment logged', await until(`/Yoghurt marinade overnight/.test(document.querySelector('.notes')?.innerText ?? '')`))
+  await click('.rate button:nth-child(4)')
+  ok('flavour: rated', await until(`document.querySelectorAll('.rate button.on').length === 4`))
+  ok('phone: no horizontal overflow on a flavour', (await overflow()) <= 0, String(await overflow()))
+  await shot('21-flavour.png')
+  await evaluate(`location.hash = '#/chicken'; return true`)
+  ok('chicken: rating shows on the list', await until(`[...document.querySelectorAll('.flavour')].find((a) => a.innerText.includes('Chicken tikka'))?.querySelector('.stars')`))
+  ok('phone: no horizontal overflow on Chicken', (await overflow()) <= 0, String(await overflow()))
+
   /* ---------- Sign out ---------- */
   await evaluate(`location.hash = '#/settings'; return true`)
   await until(`[...document.querySelectorAll('button')].some((b) => b.innerText === 'Sign out')`)

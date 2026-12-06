@@ -62,8 +62,10 @@
 
   const data = $derived(shop.data && shop.data.week === week ? shop.data : null)
   const nights = $derived(data?.nights ?? [])
-  const steps = $derived(nights.length + 1) // every meal night, then extras
+  const lunches = $derived(data?.lunches ?? [])
+  const steps = $derived(nights.length + (lunches.length ? 1 : 0) + 1) // every meal night, my lunches, then extras
   const night = $derived(step < nights.length ? nights[step] : null)
+  const lunchStep = $derived(!night && lunches.length > 0 && step === nights.length)
   const meal = $derived(night ? meals.list.find((m) => m.id === night.dishId) : null)
   // Already on the list for this meal, and the usual items not yet on it.
   const forMeal = $derived(night && data ? data.items.filter((i) => i.dishIds.includes(night.dishId)) : [])
@@ -191,6 +193,21 @@
           {/each}
         </ul>
       {/if}
+    </section>
+  {:else if lunchStep}
+    <section class="step" aria-labelledby="step-title">
+      <h2 id="step-title">Lunches</h2>
+      <ul class="lunch-list">
+        {#each lunches as l (l.date)}
+          <li><span class="when">{weekdayName(l.date)}</span> {l.kind === 'other' ? l.note : [/chicken/i.test(l.flavour ?? '') ? l.flavour : `${l.flavour ?? ''} chicken`.trim(), 'rice', l.side?.toLowerCase()].filter(Boolean).join(', ')}</li>
+        {/each}
+      </ul>
+      <p class="muted small">Chicken, rice and what the sides need. <a href="#/chicken">Change lunches</a></p>
+      <form class="add" onsubmit={(e) => { e.preventDefault(); void addTyped(null, typed, () => (typed = '')) }}>
+        <label class="visually-hidden" for="add-item">Add an item for lunches</label>
+        <input id="add-item" placeholder="e.g. 1kg chicken thighs, cucumber" autocomplete="off" bind:value={typed} />
+        <button class="btn btn-primary" type="submit" disabled={!typed.trim()}>Add</button>
+      </form>
     </section>
   {:else}
     <section class="step" aria-labelledby="step-title">
@@ -504,6 +521,13 @@
   }
   .range {
     margin: 0 0 0.9rem;
+  }
+  .lunch-list {
+    margin: 0;
+    padding-left: 1.1rem;
+  }
+  .lunch-list .when {
+    font-weight: 700;
   }
   .range .sub {
     margin: 0 0 0.25rem;

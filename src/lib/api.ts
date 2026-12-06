@@ -1,5 +1,5 @@
 import { getToken } from './auth'
-import type { Day, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantLevel, WantLine, Week } from './types'
+import type { ChickenData, Day, FlavourDetail, FlavourStatus, Lunch, Side, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantLevel, WantLine, Week } from './types'
 
 declare global {
   interface Window {
@@ -337,5 +337,58 @@ export const api = {
 
   clearChecked(week: Day): Promise<Ok & { cleared: number }> {
     return request(`/planner/shopping/checked?week=${encodeURIComponent(week)}`, { method: 'DELETE' })
+  },
+
+  /* ---------- the chicken portal ---------- */
+
+  chicken(from: Day, to: Day, today: Day): Promise<Ok & ChickenData> {
+    return request(`/planner/chicken?from=${from}&to=${to}&today=${today}`)
+  },
+
+  setOfficeDays(days: number[]): Promise<Ok & { officeDays: number[] }> {
+    return request('/planner/chicken/office-days', { method: 'PUT', body: { days } })
+  },
+
+  /** One flavour per line (or comma). */
+  addFlavours(text: string, status: FlavourStatus): Promise<Ok & { ids: string[] }> {
+    return request('/planner/chicken/flavours', { method: 'POST', body: { text, status } })
+  },
+
+  flavour(id: string, today: Day): Promise<Ok & { flavour: FlavourDetail }> {
+    return request(`/planner/chicken/flavours/${encodeURIComponent(id)}?today=${today}`)
+  },
+
+  updateFlavour(
+    id: string,
+    patch: { name?: string; status?: FlavourStatus; stars?: number | null; sides?: Side[]; archived?: boolean },
+    today: Day,
+  ): Promise<Ok & { flavour: FlavourDetail }> {
+    return request(`/planner/chicken/flavours/${encodeURIComponent(id)}`, { method: 'PUT', body: { ...patch, today } })
+  },
+
+  /** Sides from AI: the first time (saved), or `more` ideas we don't have yet. */
+  suggestSides(id: string, more: boolean, today: Day): Promise<Ok & { flavour: FlavourDetail; added: number; error?: string }> {
+    return request(`/planner/chicken/flavours/${encodeURIComponent(id)}/sides`, { method: 'POST', body: { more, today } }, { timeoutMs: 40_000 })
+  },
+
+  addFlavourNote(id: string, body: string, today: Day): Promise<Ok & { flavour: FlavourDetail }> {
+    return request(`/planner/chicken/flavours/${encodeURIComponent(id)}/notes`, { method: 'POST', body: { body, today } })
+  },
+
+  removeFlavourNote(id: string): Promise<Ok> {
+    return request(`/planner/chicken/notes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+
+  setLunch(date: Day, body: { kind: 'chicken' | 'other'; flavourId?: string | null; side?: string | null; note?: string | null }): Promise<Ok & { lunch: Lunch }> {
+    return request(`/planner/chicken/lunches/${encodeURIComponent(date)}`, { method: 'PUT', body })
+  },
+
+  clearLunch(date: Day): Promise<Ok> {
+    return request(`/planner/chicken/lunches/${encodeURIComponent(date)}`, { method: 'DELETE' })
+  },
+
+  /** Fill the empty office days (sides from AI for a flavour that has none). */
+  suggestLunches(from: Day, to: Day, today: Day): Promise<Ok & ChickenData & { filled: number }> {
+    return request('/planner/chicken/suggest', { method: 'POST', body: { from, to, today } }, { timeoutMs: 90_000 })
   },
 }

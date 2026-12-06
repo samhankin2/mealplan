@@ -14,6 +14,8 @@ export type Route =
   | { name: 'freezer' }
   | { name: 'shop'; week: Day }
   | { name: 'meal'; id: string }
+  | { name: 'chicken' }
+  | { name: 'flavour'; id: string }
   | { name: 'settings' }
 
 export const app = $state({
@@ -31,6 +33,8 @@ function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
   if (parts[0] === 'settings') return { name: 'settings' }
   if (parts[0] === 'want') return { name: 'want' }
+  if (parts[0] === 'chicken' && parts[1]) return { name: 'flavour', id: decodeURIComponent(parts[1]) }
+  if (parts[0] === 'chicken') return { name: 'chicken' }
   if (parts[0] === 'ideas') return { name: 'ideas', start: parts[1] && isDay(parts[1]) ? parts[1] : '' }
   if (parts[0] === 'meals' && parts[1]) return { name: 'meal', id: decodeURIComponent(parts[1]) }
   if (parts[0] === 'meals') return { name: 'meals' }
