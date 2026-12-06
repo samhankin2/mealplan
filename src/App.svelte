@@ -12,6 +12,7 @@
   import Shop from './views/Shop.svelte'
   import Ideas from './views/Ideas.svelte'
   import Want from './views/Want.svelte'
+  import WantNotes from './views/WantNotes.svelte'
   import Chicken from './views/Chicken.svelte'
   import Flavour from './views/Flavour.svelte'
 
@@ -21,7 +22,7 @@
   const TABS = [
     { href: '#/week', label: 'Week', match: ['week', 'review', 'freezer'], icon: 'M4 5h16v15H4zM4 9h16M9 5v15M14 5v15M8 3v3M16 3v3' },
     { href: '#/ideas', label: 'Ideas', match: ['ideas'], icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z' },
-    { href: '#/want', label: 'Want', match: ['want'], icon: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z' },
+    { href: '#/want', label: 'Want', match: ['want', 'wantNotes'], icon: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z' },
     { href: '#/chicken', label: 'Chicken', match: ['chicken', 'flavour'], icon: 'M14.5 3.5a5.5 5.5 0 0 1 3.9 9.4c-1.6 1.6-3.9 1.9-5.6 1.4l-3 3a2 2 0 1 1-2.6 2.6 2 2 0 1 1-2.6-2.6l3-3c-.5-1.7-.2-4 1.4-5.6a5.5 5.5 0 0 1 3.5-2.2z' },
     { href: '#/meals', label: 'Meals', match: ['meals', 'meal'], icon: 'M3 11h18a9 9 0 0 1-18 0zM8 7c0-2 2-2 2-4M13 7c0-2 2-2 2-4' },
     { href: '#/shop', label: 'Shop', match: ['shop'], icon: 'M4 9h16l-1.6 10.5a1 1 0 0 1-1 .5H6.6a1 1 0 0 1-1-.5zM8 9l3-5M16 9l-3-5' },
@@ -56,6 +57,8 @@
       <Ideas start={current.start} />
     {:else if current.name === 'want'}
       <Want />
+    {:else if current.name === 'wantNotes'}
+      <WantNotes id={current.id} />
     {:else if current.name === 'chicken'}
       <Chicken />
     {:else if current.name === 'flavour'}

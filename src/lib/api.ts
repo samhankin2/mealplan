@@ -1,5 +1,5 @@
 import { getToken } from './auth'
-import type { ChickenData, Day, FlavourDetail, FlavourStatus, Lunch, Side, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantLevel, WantLine, Week } from './types'
+import type { ChickenData, Day, FlavourDetail, FlavourStatus, Lunch, Side, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantDetail, WantKind, WantLevel, WantLine, Week } from './types'
 
 declare global {
   interface Window {
@@ -173,7 +173,7 @@ export const api = {
 
   updateWant(
     id: string,
-    patch: { text?: string; level?: WantLevel; dishId?: string | null; optionIds?: string[]; done?: boolean },
+    patch: { text?: string; level?: WantLevel; dishId?: string | null; optionIds?: string[]; done?: boolean; kind?: WantKind | null; notes?: string; howTo?: string },
   ): Promise<Ok & { want: WantLine; pending: boolean }> {
     return request(`/planner/wants/${encodeURIComponent(id)}`, { method: 'PUT', body: patch })
   },
@@ -181,6 +181,31 @@ export const api = {
   /** In the background: try harder (AI, with our meals) to find which meal the words are. */
   matchWant(id: string): Promise<Ok & { matched: boolean; want: WantLine; candidates: { dishId: string; name: string; confidence: number }[] }> {
     return request(`/planner/wants/${encodeURIComponent(id)}/match`, { method: 'POST' }, { timeoutMs: 40_000 })
+  },
+
+  /** One line with its conversation (a project's page). */
+  want(id: string): Promise<Ok & WantDetail> {
+    return request(`/planner/wants/${encodeURIComponent(id)}`)
+  },
+
+  /** Sort a line: simple (with how to make it) or project (with an opening question). `kind` is our choice. */
+  sortWant(id: string, kind?: WantKind): Promise<Ok & WantDetail> {
+    return request(`/planner/wants/${encodeURIComponent(id)}/sort`, { method: 'POST', body: kind ? { kind } : {} }, { timeoutMs: 45_000 })
+  },
+
+  /** A fresh method for a simple dish. */
+  wantHowTo(id: string): Promise<Ok & WantDetail> {
+    return request(`/planner/wants/${encodeURIComponent(id)}/how-to`, { method: 'POST' }, { timeoutMs: 45_000 })
+  },
+
+  /** Say something about a project: saved as a note, AI replies and updates the notes. */
+  chatWant(id: string, text: string): Promise<Ok & WantDetail> {
+    return request(`/planner/wants/${encodeURIComponent(id)}/chat`, { method: 'POST', body: { text } }, { timeoutMs: 60_000 })
+  },
+
+  /** A simple dish becomes a normal meal, so Ideas suggests it. */
+  wantToMeal(id: string): Promise<Ok & WantDetail> {
+    return request(`/planner/wants/${encodeURIComponent(id)}/meal`, { method: 'POST' })
   },
 
   removeWant(id: string): Promise<Ok> {

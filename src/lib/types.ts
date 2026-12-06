@@ -83,6 +83,35 @@ export interface WantLine {
   createdAt: string
   updatedAt: string
   done: boolean
+  /**
+   * What kind of line: a simple new dish (with how to make it), a project to
+   * talk through (with notes), or a variation of a meal we make. null: not
+   * sorted yet.
+   */
+  kind: WantKind | null
+  kindBy: 'ai' | 'set' | 'meal' | null // who decided: AI, us, or it's linked to a meal we make
+  title: string | null // the dish's plain name, from AI
+  howTo: string | null // simple: how to make it, simply
+  notes: string // project: the running notes, kept by AI from what we say
+}
+
+export type WantKind = 'simple' | 'project' | 'variation'
+
+/** One message in a project's conversation with AI. */
+export interface WantMessage {
+  id: string
+  role: 'me' | 'ai'
+  text: string
+  createdBy: string | null
+  createdAt: string
+}
+
+/** A want line with its conversation, and an error when AI couldn't help this time. */
+export interface WantDetail {
+  want: WantLine
+  chat: WantMessage[]
+  error?: string
+  sorted?: boolean
 }
 
 export interface Household {

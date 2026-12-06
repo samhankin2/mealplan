@@ -1,5 +1,5 @@
 import { api } from './api'
-import type { Meal, WantLevel, WantLine } from './types'
+import type { Meal, WantDetail, WantKind, WantLevel, WantLine } from './types'
 
 /** The want-to-make scratch pad, shared by the household. */
 export const wants = $state({
@@ -8,6 +8,8 @@ export const wants = $state({
   error: '',
   matching: {} as Record<string, boolean>, // the AI is looking for the meal
   guesses: {} as Record<string, { dishId: string; name: string }[]>, // "did you mean" when it couldn't decide
+  sorting: {} as Record<string, boolean>, // AI is deciding simple or project
+  unsorted: {} as Record<string, string>, // AI couldn't sort it: why (we choose instead)
 })
 
 export const LEVELS: { level: WantLevel; label: string }[] = [
@@ -26,6 +28,7 @@ export function loadWants(force = false): Promise<void> {
       wants.list = r.wants
       wants.loaded = true
       wants.error = ''
+      void sortBacklog()
     })
     .catch((e) => {
       wants.error = e instanceof Error ? e.message : String(e)
@@ -34,7 +37,7 @@ export function loadWants(force = false): Promise<void> {
   return loading
 }
 
-function put(w: WantLine): void {
+export function put(w: WantLine): void {
   const i = wants.list.findIndex((x) => x.id === w.id)
   if (w.done) {
     if (i >= 0) wants.list.splice(i, 1)
@@ -53,6 +56,59 @@ async function matchInBackground(id: string): Promise<void> {
     // Not matched is fine: the words are the want.
   } finally {
     delete wants.matching[id]
+  }
+  // Not a meal we make: is it simple (tell us how) or a project (talk it through)?
+  const w = wants.list.find((x) => x.id === id)
+  if (w && !w.dishId && !w.kind) await sortLine(id)
+}
+
+/** AI sorts a line, or `kind` is our choice and AI fills in what it needs (a method, an opening question). */
+export async function sortLine(id: string, kind?: WantKind): Promise<WantDetail | null> {
+  wants.sorting[id] = true
+  delete wants.unsorted[id]
+  try {
+    const r = await api.sortWant(id, kind)
+    put(r.want)
+    if (r.error) wants.unsorted[id] = r.error
+    return r
+  } catch (e) {
+    wants.unsorted[id] = e instanceof Error ? e.message : String(e)
+    return null
+  } finally {
+    delete wants.sorting[id]
+  }
+}
+
+/** Lines typed before the notepad (or while AI was down): sort them, one at a time, behind. */
+let backlog = false
+async function sortBacklog(): Promise<void> {
+  if (backlog) return
+  backlog = true
+  try {
+    for (const w of wants.list.filter((x) => !x.dishId && !x.kind && !x.done)) {
+      if (wants.matching[w.id] || wants.sorting[w.id]) continue
+      const r = await sortLine(w.id)
+      if (!r || r.sorted === false) break // AI is down: don't hammer it
+    }
+  } finally {
+    backlog = false
+  }
+}
+
+/** A simple dish becomes a normal meal (its method becomes the tips), so Ideas suggests it. */
+export async function wantToMeal(id: string): Promise<void> {
+  put((await api.wantToMeal(id)).want)
+}
+
+/** A fresh method for a simple dish. */
+export async function refreshHowTo(id: string): Promise<string | undefined> {
+  wants.sorting[id] = true
+  try {
+    const r = await api.wantHowTo(id)
+    put(r.want)
+    return r.error
+  } finally {
+    delete wants.sorting[id]
   }
 }
 
@@ -91,7 +147,9 @@ export async function setWantLevel(id: string, level: WantLevel): Promise<void> 
 /** "Did you mean" / "Not this": point the words at a meal, or none. */
 export async function linkWant(id: string, dishId: string | null, optionIds: string[] = []): Promise<void> {
   delete wants.guesses[id]
-  put((await api.updateWant(id, { dishId, optionIds })).want)
+  const { want } = await api.updateWant(id, { dishId, optionIds })
+  put(want)
+  if (!want.dishId && !want.kind) void sortLine(id) // "Not this": a new dish after all
 }
 
 export async function tickWant(id: string): Promise<void> {

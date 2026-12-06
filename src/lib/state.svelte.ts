@@ -8,6 +8,7 @@ export type Route =
   | { name: 'week'; start: Day }
   | { name: 'ideas'; start: Day }
   | { name: 'want' }
+  | { name: 'wantNotes'; id: string }
   | { name: 'meals' }
   | { name: 'rate' }
   | { name: 'review' }
@@ -32,6 +33,7 @@ export const app = $state({
 function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean)
   if (parts[0] === 'settings') return { name: 'settings' }
+  if (parts[0] === 'want' && parts[1]) return { name: 'wantNotes', id: decodeURIComponent(parts[1]) }
   if (parts[0] === 'want') return { name: 'want' }
   if (parts[0] === 'chicken' && parts[1]) return { name: 'flavour', id: decodeURIComponent(parts[1]) }
   if (parts[0] === 'chicken') return { name: 'chicken' }
