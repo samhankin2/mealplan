@@ -1,6 +1,8 @@
 <script lang="ts">
   import Chevron from '../components/Chevron.svelte'
   import NightSheet from '../components/NightSheet.svelte'
+  import LunchSheet from '../components/LunchSheet.svelte'
+  import { chicken, loadChicken, lunchOn, lunchText } from '../lib/chicken.svelte'
   import TypeWeekSheet from '../components/TypeWeekSheet.svelte'
   import { api } from '../lib/api'
   import { withOptions } from '../lib/format'
@@ -44,6 +46,21 @@
   $effect(() => {
     if (run) void loadWeek(run.start, run.nights)
   })
+  // My lunch for each day of the plan.
+  $effect(() => {
+    if (run) void loadChicken({ from: run.start, to: run.end })
+  })
+  const flavours = $derived(chicken.data?.flavours ?? [])
+  let lunchFor = $state<Day | null>(null) // the lunch sheet's day
+
+  /** Leftovers on offer for a day's lunch: the dinner the night before, "Monday's fried rice". */
+  function leftoverFrom(day: Day): string | null {
+    const before = addDays(day, -1)
+    const entry = entryFor(start, before)
+    if (!entry || (entry.kind !== 'dish' && entry.kind !== 'freezer')) return null
+    const words = lineText(entry) || entry.raw || ''
+    return words ? `${weekdayName(before)}'s ${words.replace(/^./, (c) => c.toLowerCase())}` : null
+  }
   $effect(() => {
     void loadReview()
     void loadFreezer()
@@ -372,6 +389,7 @@
     {#each days as day (day)}
       {@const entry = entryFor(start, day)}
       {@const detail = lineDetail(entry)}
+      {@const lunch = lunchOn(day)}
       <li
         class={`day day-${weekdayIndex(day)}`}
         data-date={day}
@@ -427,6 +445,10 @@
               {#if detail}<span class="muted">{detail}</span>{/if}
             </span>
           {:else if detail}<span class="detail">{detail}</span>{/if}
+          <button type="button" class="lunch-line" class:set={Boolean(lunch)} aria-label={`Lunch on ${weekdayName(day)}: ${lunch ? lunchText(lunch, flavours) : 'not planned'}`} onclick={() => (lunchFor = day)}>
+            <span class="lunch-tag" aria-hidden="true">Lunch</span>
+            <span class="lunch-what">{lunch ? lunchText(lunch, flavours, true) : 'Plan lunch'}</span>
+          </button>
           {#if drag && over === day && drag.from !== day}
             <span class="drop-hint">{entry ? `Swap with ${weekdayName(drag.from)}` : 'Move here'}</span>
           {/if}
@@ -458,7 +480,7 @@
 
   <div class="more">
     <a class="btn shop-link" href={`#/shop/${run.start}`}>Shopping list</a>
-    <a class="chicken-link" href="#/chicken">Lunches</a>
+    <a class="chicken-link" href="#/chicken">Chicken flavours</a>
     <a class="freezer-link" href="#/freezer">Freezer{frozenPortions ? `: ${frozenPortions} portion${frozenPortions === 1 ? '' : 's'}` : ''}</a>
     {#if review.pending > 0}
       <a class="review-link" href="#/review">Review last week ({review.pending})</a>
@@ -480,6 +502,9 @@
 
 {#if open}
   <NightSheet {start} date={open} entry={entryFor(start, open)} onclose={() => (open = null)} />
+{/if}
+{#if lunchFor}
+  <LunchSheet date={lunchFor} leftoverFrom={leftoverFrom(lunchFor)} onclose={() => (lunchFor = null)} />
 {/if}
 {#if typing}
   <TypeWeekSheet start={start > todayDay ? start : todayDay} onclose={() => ((typing = false), run && void loadWeek(run.start, run.nights))} />
@@ -678,6 +703,47 @@
   }
   .line.saving {
     opacity: 0.55;
+  }
+  /* My lunch for the day, a quiet second line under dinner. */
+  .lunch-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+    min-height: 32px;
+    margin: -0.35rem 0 0.2rem;
+    padding: 0.15rem 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--pepper);
+    font: inherit;
+    font-size: var(--s-1);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lunch-tag {
+    flex: none;
+    font-size: 0.72rem;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .lunch-what {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.3;
+  }
+  .lunch-line.set {
+    color: var(--plum);
+  }
+  .lunch-line.set .lunch-what {
+    font-weight: 600;
+  }
+  .lunch-line:not(.set) .lunch-what {
+    font-style: italic;
   }
   .detail {
     margin: -0.55rem 0 0.35rem 0.25rem;

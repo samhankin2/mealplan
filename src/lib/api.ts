@@ -1,5 +1,5 @@
 import { getToken } from './auth'
-import type { ChickenData, Day, FlavourDetail, FlavourStatus, Lunch, Side, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantDetail, WantKind, WantLevel, WantLine, Week } from './types'
+import type { ChickenData, Day, FlavourDetail, FlavourStatus, Lunch, LunchKind, Side, MealPlanRun, FreezerItem, Household, Meal, MealNote, NightKind, ParsedNight, Partner, PlanEntry, RatedAs, Rating, ReviewEntry, Section, ShoppingItem, ShoppingWeek, UsualItem, User, WantDetail, WantKind, WantLevel, WantLine, Week } from './types'
 
 declare global {
   interface Window {
@@ -404,7 +404,7 @@ export const api = {
     return request(`/planner/chicken/notes/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
-  setLunch(date: Day, body: { kind: 'chicken' | 'other'; flavourId?: string | null; side?: string | null; note?: string | null }): Promise<Ok & { lunch: Lunch }> {
+  setLunch(date: Day, body: { kind: LunchKind; flavourId?: string | null; side?: string | null; note?: string | null }): Promise<Ok & { lunch: Lunch }> {
     return request(`/planner/chicken/lunches/${encodeURIComponent(date)}`, { method: 'PUT', body })
   },
 

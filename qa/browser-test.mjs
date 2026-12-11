@@ -718,26 +718,56 @@ try {
   const newest = ((await http('GET', '/api/planner/plans', sam.token)).plans ?? [])[0]
   ok('shop: the tab opens the current plan', await until(`/For the plan/.test(document.querySelector('.range')?.innerText ?? '') && /${newest.nights} nights?/.test(document.querySelector('.range')?.innerText ?? '')`), await text('.range'))
 
-  /* ---------- The chicken portal ---------- */
+  /* ---------- Chicken flavours, and a lunch every day on the plan ---------- */
   await evaluate(`location.hash = '#/chicken'; return true`)
   ok('chicken: its own tab', await until(`document.querySelector('h1')?.innerText === 'Chicken' && document.querySelector('.tabs a[aria-current="page"]')?.innerText.includes('Chicken')`))
-  ok('chicken: asks for office days first', await until(`/Pick the days you take lunch in/.test(document.body.innerText)`))
-  await evaluate(`[...document.querySelectorAll('.office .pill')].filter((b) => ['Tue', 'Thu'].includes(b.innerText)).forEach((b) => b.click()); return true`)
-  ok('chicken: Tuesday and Thursday saved', await (async () => { for (let i = 0; i < 30; i++) { const r = await http('GET', `/api/planner/chicken?from=${localDay(0)}&to=${localDay(13)}`, sam.token); if (JSON.stringify(r.officeDays) === '[1,3]') return true; await sleep(150) } return false })())
+  ok('chicken: flavours only, no office days', await until(`/No flavours yet/.test(document.body.innerText)`) && !(await evaluate(`return Boolean(document.querySelector('.office, .lunches'))`)))
   await type('#new-flavours', 'Harissa\nBulgogi\nPeri peri\nChicken tikka')
   await click('.new-flavours .btn-primary')
   ok('chicken: flavours pasted as a list', await until(`document.querySelectorAll('.flavours .flavour').length === 4`), await text('section:last-of-type'))
-  ok('chicken: office days listed to plan', await until(`document.querySelectorAll('.lunches .lunch').length >= 2`), await text('.lunches'))
-  await evaluate(`[...document.querySelectorAll('button')].find((b) => /^Suggest \\d+ lunch/.test(b.innerText)).click(); return true`)
-  ok('chicken: Suggest fills every office day', await until(`document.querySelectorAll('.lunch:not(.planned)').length === 0 && /Planned \\d+ lunch/.test(document.body.innerText)`, 15000), await text('.lunches'))
-  ok('chicken: each lunch is chicken, rice and a side', await evaluate(`return [...document.querySelectorAll('.lunch .what')].every((w) => /chicken, rice, \\S/i.test(w.innerText))`), await text('.lunches'))
   await shot('20-chicken.png')
-  // Change one lunch to something else
-  await click('.lunch .lunch-head')
-  await until(`document.querySelector('.lunch .edit')`)
-  await type('.lunch .edit input[id^="other-"]', 'Leftover dahl')
-  await evaluate(`[...document.querySelectorAll('.lunch .edit button')].find((b) => b.innerText === 'Save').click(); return true`)
-  ok('chicken: a lunch can be something else', await until(`document.querySelector('.lunch .what')?.innerText === 'Leftover dahl'`), await text('.lunches'))
+
+  // The plan: a lunch line under every dinner, whatever the day
+  await evaluate(`location.hash = '#/week'; return true`)
+  ok('lunch: a line under every night of the plan', await until(`document.querySelectorAll('.days .day').length > 0 && document.querySelectorAll('.days .lunch-line').length === document.querySelectorAll('.days .day').length`), await text('.days'))
+  ok('lunch: unplanned reads "Plan lunch"', await evaluate(`return [...document.querySelectorAll('.lunch-line')].every((l) => /Plan lunch/.test(l.innerText))`))
+  // Chicken: tap a flavour, its side comes with it
+  await evaluate(`document.querySelectorAll('.lunch-line')[1].click(); return true`)
+  ok('lunch: the sheet opens on chicken & rice', await until(`document.querySelector('.sheet .kind[aria-pressed="true"]')?.innerText === 'Chicken & rice'`))
+  await evaluate(`[...document.querySelectorAll('.sheet .chip')].find((c) => c.innerText === 'Chicken tikka').click(); return true`)
+  ok('lunch: a flavour gets a side by itself', await until(`document.querySelector('.sheet .chip.side[aria-pressed="true"]')`, 15000), await text('.sheet'))
+  await evaluate(`[...document.querySelectorAll('.sheet .chip.side')].find((c) => c.innerText === 'Cucumber raita salad').click(); return true`)
+  await until(`document.querySelector('.sheet .chip.side[aria-pressed="true"]')?.innerText === 'Cucumber raita salad'`)
+  await shot('20b-lunch-sheet.png')
+  await evaluate(`[...document.querySelectorAll('.sheet .btn')].find((b) => b.innerText === 'Done').click(); return true`)
+  ok('lunch: shows on the plan', await until(`/Chicken tikka \\+ cucumber raita salad/.test(document.querySelectorAll('.lunch-line')[1]?.innerText ?? '')`), await text('.days'))
+  // Leftovers: one tap, the night before's dinner offered as which
+  await evaluate(`document.querySelectorAll('.lunch-line')[2].click(); return true`)
+  await until(`document.querySelector('.sheet')`)
+  await evaluate(`[...document.querySelectorAll('.sheet .kind')].find((b) => b.innerText === 'Leftovers').click(); return true`)
+  ok('lunch: leftovers saved on the tap', await until(`/Leftovers/.test(document.querySelectorAll('.lunch-line')[2]?.innerText ?? '')`), await text('.days'))
+  const offered = await evaluate(`return document.querySelector('.sheet .chips .chip')?.innerText ?? ''`)
+  if (offered) {
+    await evaluate(`document.querySelector('.sheet .chips .chip').click(); return true`)
+    ok("lunch: last night's dinner as the leftovers", await until(`document.querySelectorAll('.lunch-line')[2]?.innerText.includes(${JSON.stringify(offered)})`), await text('.days'))
+  }
+  await evaluate(`[...document.querySelectorAll('.sheet .btn')].find((b) => b.innerText === 'Done').click(); return true`)
+  // Something else, in our words
+  await evaluate(`document.querySelectorAll('.lunch-line')[3].click(); return true`)
+  await until(`document.querySelector('.sheet')`)
+  await evaluate(`[...document.querySelectorAll('.sheet .kind')].find((b) => b.innerText === 'Something else').click(); return true`)
+  await type('#lunch-other', 'Pumpkin soup')
+  await click('.sheet .add .btn-primary')
+  ok('lunch: something else, and the sheet closes', await until(`!document.querySelector('.sheet') && /Pumpkin soup/.test(document.querySelectorAll('.lunch-line')[3]?.innerText ?? '')`), await text('.days'))
+  ok('phone: no horizontal overflow on the plan with lunches', (await overflow()) <= 0, String(await overflow()))
+  await shot('20c-week-lunches.png')
+  // Clear one
+  await evaluate(`document.querySelectorAll('.lunch-line')[3].click(); return true`)
+  await until(`document.querySelector('.sheet')`)
+  await evaluate(`[...document.querySelectorAll('.sheet .link')].find((b) => b.innerText === 'Clear lunch').click(); return true`)
+  ok('lunch: cleared', await until(`!document.querySelector('.sheet') && /Plan lunch/.test(document.querySelectorAll('.lunch-line')[3]?.innerText ?? '')`))
+  await evaluate(`location.hash = '#/chicken'; return true`)
+  await until(`document.querySelectorAll('.flavours .flavour').length === 4`)
   // A flavour's own page: sides from AI, kept, notes, stars
   await evaluate(`[...document.querySelectorAll('.flavour')].find((a) => a.innerText.includes('Chicken tikka')).click(); return true`)
   ok('flavour: its own page', await until(`document.querySelector('#flavour-name')?.value === 'Chicken tikka'`))

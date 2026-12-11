@@ -4,8 +4,9 @@ import { currentPlan, loadPlans } from './plans.svelte'
 import type { ChickenData, Day, Flavour, Lunch } from './types'
 
 /**
- * The chicken portal: my office days, our flavours and my lunches for the
- * current plan's days (or the next two weeks when there's no plan running).
+ * Lunches and flavours: our flavours and my lunch for each day, loaded for the
+ * days on screen (the plan's nights on the Week view; the current plan, or the
+ * next two weeks, elsewhere).
  */
 export const chicken = $state({
   data: null as ChickenData | null,
@@ -22,9 +23,10 @@ export async function lunchRange(): Promise<{ from: Day; to: Day }> {
   return { from: t, to: addDays(t, 13) }
 }
 
-export async function loadChicken(): Promise<void> {
+/** `range`: the days to load lunches for; left out, the current plan's. */
+export async function loadChicken(range?: { from: Day; to: Day }): Promise<void> {
   try {
-    const { from, to } = await lunchRange()
+    const { from, to } = range ?? (await lunchRange())
     chicken.data = await api.chicken(from, to, today())
     chicken.error = ''
   } catch (e) {
@@ -34,10 +36,17 @@ export async function loadChicken(): Promise<void> {
 
 export const flavourName = (flavours: Flavour[], id: string | null): string => flavours.find((f) => f.id === id)?.name ?? 'Chicken'
 
-/** "Harissa chicken, rice, roast carrots" / "Leftover dahl". */
-export function lunchText(l: Lunch, flavours: Flavour[]): string {
+export const lunchOn = (date: Day): Lunch | undefined => chicken.data?.lunches.find((l) => l.date === date)
+
+/**
+ * "Harissa chicken, rice, roast carrots" / "Leftovers: Thursday's curry" / "Toastie".
+ * `short` (a line on the plan): rice goes without saying, "Harissa + roast carrots".
+ */
+export function lunchText(l: Lunch, flavours: Flavour[], short = false): string {
   if (l.kind === 'other') return l.note ?? 'Something else'
+  if (l.kind === 'leftovers') return l.note ? `Leftovers: ${l.note}` : 'Leftovers'
   const name = flavourName(flavours, l.flavourId)
+  if (short) return [name, l.side?.toLowerCase()].filter(Boolean).join(' + ')
   const chickenWord = /chicken/i.test(name) ? name : `${name} chicken`
   return [chickenWord, 'rice', l.side?.toLowerCase()].filter(Boolean).join(', ')
 }

@@ -199,10 +199,10 @@
       <h2 id="step-title">Lunches</h2>
       <ul class="lunch-list">
         {#each lunches as l (l.date)}
-          <li><span class="when">{weekdayName(l.date)}</span> {l.kind === 'other' ? l.note : [/chicken/i.test(l.flavour ?? '') ? l.flavour : `${l.flavour ?? ''} chicken`.trim(), 'rice', l.side?.toLowerCase()].filter(Boolean).join(', ')}</li>
+          <li><span class="when">{weekdayName(l.date)}</span> {l.kind === 'other' ? l.note : l.kind === 'leftovers' ? (l.note ? `Leftovers: ${l.note}` : 'Leftovers') : [/chicken/i.test(l.flavour ?? '') ? l.flavour : `${l.flavour ?? ''} chicken`.trim(), 'rice', l.side?.toLowerCase()].filter(Boolean).join(', ')}</li>
         {/each}
       </ul>
-      <p class="muted small">Chicken, rice and what the sides need. <a href="#/chicken">Change lunches</a></p>
+      <p class="muted small">Chicken, rice and what the sides need. <a href="#/week">Change lunches</a></p>
       <form class="add" onsubmit={(e) => { e.preventDefault(); void addTyped(null, typed, () => (typed = '')) }}>
         <label class="visually-hidden" for="add-item">Add an item for lunches</label>
         <input id="add-item" placeholder="e.g. 1kg chicken thighs, cucumber" autocomplete="off" bind:value={typed} />

@@ -208,7 +208,7 @@ export interface ShoppingWeek {
   items: ShoppingItem[]
   nights: { entryId: string; date: Day; dishId: string; optionIds: string[] }[] // meal nights to shop for
   usual: Record<string, UsualItem[]> // what each meal needed last time (or AI's first list for it)
-  lunches?: ShoppingLunch[] // my office lunches on these days
+  lunches?: ShoppingLunch[] // my lunches on these days
 }
 
 /** One of a meal's usual ingredients. `ai`: suggested by AI the first time, not yet put on a list. */
@@ -252,9 +252,12 @@ export interface FlavourDetail extends Flavour {
   lunches: { date: Day; side: string | null; userId: string }[]
 }
 
+/** chicken = a flavour with rice and a side; leftovers = a label (note: which); other = in our words. */
+export type LunchKind = 'chicken' | 'leftovers' | 'other'
+
 export interface Lunch {
   date: Day
-  kind: 'chicken' | 'other'
+  kind: LunchKind
   flavourId: string | null
   side: string | null
   note: string | null // what it is, when it isn't chicken
@@ -271,7 +274,7 @@ export interface ChickenData {
 /** A lunch as words, on the shopping list builder. */
 export interface ShoppingLunch {
   date: Day
-  kind: 'chicken' | 'other'
+  kind: LunchKind
   flavour: string | null
   side: string | null
   note: string | null
