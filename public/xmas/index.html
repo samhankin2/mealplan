@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<!--
+  Christmas cooking list. Disposable: delete this folder in January.
+  Everything is in this file except sw.js (offline) and icon.png (home screen).
+  Two phones share the list through HealthLog's /api/xmas (server/routes/xmas.js).
+
+  Anyone can write to that list, and this page shares its origin with HealthLog
+  and mealplan sign-ins. So text from the list only ever goes in as textContent,
+  never as HTML, and the CSP lets the page talk to that one API and nowhere else.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://healthlog.152.69.178.242.sslip.io; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b181f" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Christmas">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Christmas cooking</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #eef1ea; --plate: #fff; --ink: #2b2233; --soft: #554d5c;
+  --rule: #d6dad0; --rule-strong: #8b9085;
+  --done: #3d7a36; --track: #d3d9cc;
+  --now: #fbeecb; --now-edge: #b57f06; --now-ink: #6f4d00;
+  --danger: #a3261f; --on-ink: #fff; --focus: #2f5fd0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #1b181f; --plate: #27232c; --ink: #f1ecf4; --soft: #bfb6c5;
+    --rule: #3a3440; --rule-strong: #7d7487;
+    --done: #8cc27f; --track: #3a3440;
+    --now: #3d3217; --now-edge: #e8b94a; --now-ink: #f0cd78;
+    --danger: #f39a91; --on-ink: #1b181f; --focus: #8fb0ff;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 400 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding-bottom: calc(108px + env(safe-area-inset-bottom));
+}
+body.editing { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
+button, input, textarea { font: inherit; color: inherit; }
+button { touch-action: manipulation; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.wrap { max-width: 640px; margin: 0 auto; padding: 0 12px; }
+
+/* Top: title scrolls away, progress and Now / Next stay */
+.title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: calc(14px + env(safe-area-inset-top)); }
+h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; }
+#sync { font-size: 15px; color: var(--soft); text-align: right; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--page); padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.progress { display: flex; align-items: center; gap: 12px; }
+.progress b { flex: none; font-size: 17px; font-variant-numeric: tabular-nums; }
+.track { flex: 1; height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.fill { height: 100%; width: 0; border-radius: 6px; background: var(--done); transition: width .25s; }
+
+.banner { margin-top: 10px; border-radius: 12px; background: var(--plate); overflow: hidden; border: 1px solid var(--rule); }
+.banner > * { display: grid; grid-template-columns: 70px 1fr; gap: 8px; width: 100%; min-height: 48px; align-items: center; padding: 6px 12px; border: 0; background: none; text-align: left; line-height: 1.25; }
+.banner > * + * { border-top: 1px solid var(--rule); }
+.banner .label { font-weight: 700; font-size: 16px; }
+.banner .when { display: block; font-weight: 400; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.banner .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; font-weight: 600; }
+.banner .soon .what { -webkit-line-clamp: 1; }
+.banner .is-now { background: var(--now); }
+.banner .is-now .label, .banner .is-now .when { color: var(--now-ink); }
+.banner .earlier { display: block; min-height: 44px; font-size: 16px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Tasks */
+#list { list-style: none; margin: 12px 0 0; padding: 0; }
+.task { display: grid; grid-template-columns: 1fr auto; background: var(--plate); border: 1px solid var(--rule); border-radius: 14px; margin-bottom: 8px; scroll-margin: 210px 0 120px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.task:active { border-color: var(--rule-strong); }
+.task.same-time { margin-top: -4px; }
+.tick { display: grid; grid-template-columns: 34px 1fr; gap: 14px; align-items: center; min-height: 72px; padding: 12px 8px 12px 14px; border: 0; background: none; text-align: left; border-radius: 14px; -webkit-user-select: none; user-select: none; }
+.box { width: 34px; height: 34px; border-radius: 10px; border: 2.5px solid var(--rule-strong); display: grid; place-items: center; }
+.box svg { width: 22px; height: 22px; stroke: var(--plate); stroke-width: 3.5; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.time { display: block; font-size: 16px; font-weight: 700; color: var(--soft); font-variant-numeric: tabular-nums; }
+.name { display: block; font-size: 19px; line-height: 1.3; font-weight: 550; overflow-wrap: anywhere; }
+.side { display: flex; }
+.side button { min-width: 68px; padding: 8px 6px; border: 0; border-left: 1px solid var(--rule); background: none; font-size: 15px; font-weight: 600; color: var(--soft); display: grid; align-content: center; justify-items: center; gap: 3px; }
+.side svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.note { grid-column: 1 / -1; margin: 0; padding: 12px 16px 14px 62px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.is-done .box { background: var(--done); border-color: var(--done); }
+.is-done .box svg { opacity: 1; }
+.is-done .name { text-decoration: line-through; text-decoration-thickness: 2px; }
+.is-done .name, .is-done .time, .is-done .note { opacity: .55; }
+.is-current { background: var(--now); border: 2px solid var(--now-edge); }
+.is-current .time { color: var(--now-ink); }
+.is-current .box { border-color: var(--now-edge); background: var(--plate); }
+.pencil { display: none; }
+.editing .box { border-color: transparent; background: none; }
+.editing .box svg { display: none; }
+.editing .box .pencil { display: block; opacity: 1; stroke: var(--ink); stroke-width: 2; width: 26px; height: 26px; }
+
+/* Salad card */
+.card { background: var(--plate); border: 1px solid var(--rule); border-radius: 14px; margin-top: 24px; padding: 16px 12px; }
+h2 { margin: 0 0 10px; font-size: 23px; line-height: 1.2; letter-spacing: -.01em; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.3; }
+th, td { text-align: left; vertical-align: top; padding: 9px 5px; border-top: 1px solid var(--rule); }
+thead th { border-top: 0; font-size: 15px; color: var(--soft); }
+th:first-child { width: 28%; padding-left: 0; }
+tbody th { font-size: 15px; }
+@media (max-width: 359px) { table, thead th, tbody th { font-size: 13.5px; } th, td { padding: 9px 3px; } }
+.tip { margin: 12px 2px 0; font-weight: 600; font-size: 17px; }
+.at-am :is(th, td):nth-child(2), .at-pm :is(th, td):nth-child(3) { background: var(--now); color: var(--ink); }
+
+/* Foot and bottom bar */
+.foot { display: flex; gap: 10px; margin: 28px 0 12px; }
+.btn { flex: 1; min-height: 56px; padding: 10px 14px; border-radius: 14px; border: 1.5px solid var(--rule-strong); background: var(--plate); font-weight: 650; }
+.btn.main { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.btn.danger { color: var(--danger); border-color: currentColor; }
+.bar { position: fixed; inset: auto 0 0; z-index: 6; background: var(--plate); border-top: 1px solid var(--rule); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); }
+.bar .wrap { display: flex; gap: 8px; }
+.bar .wrap + .wrap { margin-top: 8px; }
+.tab { flex: 1; min-height: 60px; border: 0; border-radius: 14px; background: none; font-size: 18px; font-weight: 650; color: var(--soft); }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+
+/* Sheets */
+dialog { width: 100%; max-width: 640px; max-height: 88vh; max-height: 88dvh; margin: auto auto var(--keyboard, 0px); padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); border: 0; border-radius: 20px 20px 0 0; background: var(--page); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
+dialog::backdrop { background: rgba(43, 34, 51, .5); }
+dialog .card { margin: 0; padding: 0; border: 0; background: none; }
+#saladsheet .stack { --edge: calc(16px + env(safe-area-inset-bottom)); position: sticky; bottom: calc(-1 * var(--edge)); margin-bottom: calc(-1 * var(--edge)); padding: 8px 0 var(--edge); background: var(--page); }
+.stack { display: grid; gap: 10px; margin-top: 16px; }
+.pair { display: flex; gap: 10px; }
+label { display: block; margin-top: 12px; font-weight: 650; }
+input, textarea { display: block; width: 100%; margin-top: 4px; padding: 12px; min-height: 56px; border: 1.5px solid var(--rule-strong); border-radius: 12px; background: var(--plate); font-size: 18px; font-weight: 400; resize: none; -webkit-appearance: none; appearance: none; }
+.timerow { display: flex; gap: 10px; align-items: end; }
+.timerow label { flex: 1; }
+.timerow .btn { flex: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap title"><h1 id="heading"></h1><span id="sync" role="status"></span></div>
+<div class="top"><div class="wrap">
+  <div class="progress"><b id="count"></b><div class="track" id="track" role="progressbar" aria-labelledby="count" aria-valuemin="0"><div class="fill" id="fill"></div></div></div>
+  <div class="banner" id="banner" hidden></div>
+</div></div>
+
+<main class="wrap">
+  <ul id="list"></ul>
+  <section class="card" id="salads" aria-label="Salad assembly" hidden></section>
+  <div class="foot">
+    <button class="btn" id="edit" type="button">Edit list</button>
+    <button class="btn danger" id="reset" type="button">Reset all</button>
+  </div>
+</main>
+
+<div class="bar">
+  <div class="wrap" id="editbar" hidden>
+    <button class="btn" id="add" type="button">Add a task</button>
+    <button class="btn main" id="finish" type="button">Finish editing</button>
+  </div>
+  <div class="wrap" role="group" aria-label="Day">
+    <button class="tab" type="button" data-tab="eve">Christmas Eve</button>
+    <button class="tab" type="button" data-tab="day">Christmas Day</button>
+  </div>
+</div>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <h2 id="editor-title"></h2>
+  <form id="form" method="dialog">
+    <label>Task<textarea id="f-title" rows="2" maxlength="200" enterkeyhint="done"></textarea></label>
+    <div class="timerow"><label>Time (optional)<input id="f-time" type="time"></label><button class="btn" id="f-notime" type="button">No time</button></div>
+    <label>Note (optional)<textarea id="f-note" rows="3" maxlength="500"></textarea></label>
+    <div class="stack">
+      <div class="pair"><button class="btn" id="f-cancel" type="button">Cancel</button><button class="btn main" type="submit">Save</button></div>
+      <button class="btn danger" id="f-delete" type="button">Delete task</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="resetter" aria-labelledby="reset-title">
+  <h2 id="reset-title">Reset all?</h2>
+  <p>This changes both days, on both phones. It can’t be undone.</p>
+  <div class="stack">
+    <button class="btn danger" type="button" data-reset="ticks">Untick everything</button>
+    <button class="btn danger" type="button" data-reset="all">Untick everything and undo all edits</button>
+    <button class="btn main" type="button" data-close>Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="saladsheet" aria-label="Salad assembly">
+  <div class="card"></div>
+  <div class="stack"><button class="btn main" type="button" data-close>Close</button></div>
+</dialog>
+
+<template id="saladcard">
+  <h2>Salad assembly</h2>
+  <table>
+    <thead><tr><th scope="col">Salad</th><th scope="col">At 10:30</th><th scope="col">At 1:10</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Cauliflower + pomegranate</th><td>Roasted cauliflower onto the platter</td><td>Dressing, pomegranate seeds, herbs</td></tr>
+      <tr><th scope="row">Watermelon + feta</th><td>Drained watermelon on the platter, feta crumbled on top</td><td>Mint, olive oil, lime</td></tr>
+      <tr><th scope="row">Georgian eggplant</th><td>Plated from the fridge</td><td>Pomegranate and coriander to garnish</td></tr>
+      <tr><th scope="row">Tabbouleh</th><td>Chop parsley, mint and tomato; mix with bulgur, keep a herb-only GF portion aside</td><td>Lemon juice, olive oil, salt</td></tr>
+      <tr><th scope="row">Cucumber + tomato</th><td>Chop cucumber, tomato and onion into separate containers</td><td>Combine, herbs, oil and vinegar, Svaneti salt</td></tr>
+    </tbody>
+  </table>
+  <p class="tip">Cover the platters and keep them somewhere cool until 1:10.</p>
+</template>
+
+<template id="row">
+  <li class="task">
+    <button class="tick" type="button">
+      <span class="box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg><svg class="pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5"/></svg></span>
+      <span><span class="time"></span><span class="name"></span></span>
+    </button>
+    <span class="side">
+      <button class="salad" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10.5h18M10 5v14"/></svg>Salads</button>
+      <button class="more" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>Note</button>
+    </span>
+    <p class="note" hidden></p>
+  </li>
+</template>
+
+<script>
+'use strict'
+/* ---------- the plan ---------- */
+
+const EVE = [ // [title, note]
+  ['Fresh shopping, plus ice and the esky for drinks'],
+  ['Marinate the lamb: harissa, sumac, garlic and olive oil. NO extra salt (already dry brined). Back into the fridge.'],
+  ['Make the chocolate ripple cake'],
+  ['Make the cookie dough, scoop it into balls and refrigerate'],
+  ['Make the Georgian eggplant + walnut'],
+  ['Make the hummus'],
+  ['Make the tzatziki'],
+  ['Make the zhoug'],
+  ['Make the chilli sauce'],
+  ['Make the sumac onions'],
+  ['Cook and cool the bulgur'],
+  ['Roast the cauliflower'],
+  ['Seed the pomegranate'],
+  ['Make the cauliflower salad dressing'],
+  ['Cut up the watermelon', 'Cube it and store in a container in the fridge.'],
+  ['Drain the watermelon', 'Tip off the liquid that collects before storing it overnight.'],
+  ['Check the BBQ gas'],
+  ['Confirm with guests: lasagna and potatoes in oven-safe dishes; are they vegetarian / gluten-free?'],
+  ['Before bed: move the cheesecake from the freezer to the fridge'],
+]
+const DAY = [ // [time, title, note, salad card column to point at]
+  ['06:30', 'Lamb into the oven at 150°C', 'On sliced onions, ½ cup of liquid inside a baking paper + foil parcel, about 1 cup of liquid in the tray.'],
+  ['06:30', 'Prawns defrosting', 'In cold water, then into the fridge.'],
+  ['06:30', 'Falafel out of the freezer into the fridge to thaw'],
+  ['07:00', 'Mix the yoghurt flatbread dough'],
+  ['08:00', 'Cook the yoghurt flatbreads, taste one, wrap them', '8:00–8:45.'],
+  ['09:00', 'Mix the manakish dough'],
+  ['09:30', 'Quick check that the lamb tray isn’t dry', 'Don’t open the parcel.'],
+  ['10:30', 'Divide the manakish dough into balls'],
+  ['10:30', 'Assemble the salads (see the salad card)', '', 'am'],
+  ['11:00', 'Set out platters, table and drinks'],
+  ['11:00', 'BBQ on to preheat'],
+  ['11:00', 'Shape the manakish on baking paper and top with za’atar'],
+  ['11:30', 'Manakish on the BBQ, then wrap in a tea towel', '11:30–12:00.'],
+  ['11:45', 'Unwrap the lamb, pour the parcel juices into the tray, baste, oven up to 200°C'],
+  ['12:00', 'Guests arrive'],
+  ['12:30', 'Lamb out to rest in its juices'],
+  ['12:30', 'Lasagna in, covered'],
+  ['12:30', 'Skim some lamb juices into a small saucepan'],
+  ['13:00', 'Potatoes in to reheat'],
+  ['13:00', 'Shallow-fry the falafel, keep warm in the oven', 'Cut the first one open to check the middle is cooked.'],
+  ['13:10', 'Flatbreads in to warm'],
+  ['13:10', 'Uncover the lasagna'],
+  ['13:10', 'Finish the salads (see the salad card)', '', 'pm'],
+  ['13:10', 'Plate the lamb with zhoug and sumac, warm the jug of juices'],
+  ['13:20', 'Prawns on the BBQ'],
+  ['13:30', 'LUNCH'],
+  ['14:30', '(Only if not made on Christmas Eve) Mix the cookie dough'],
+  ['15:00', 'Bake the cookies'],
+  ['15:30', 'Desserts'],
+  ['17:30', 'Cheese out of the fridge'],
+  ['18:00', 'Nibbles'],
+]
+const BUILT_IN = new Map([
+  ...EVE.map(([title, note = ''], i) => [`e${i + 1}`, { section: 'eve', title, note, time: '', order: i }]),
+  ...DAY.map(([time, title, note = '', salad], i) => [`d${i + 1}`, { section: 'day', title, note, time, order: i, salad }]),
+])
+
+/* ---------- state: what differs from the plan, plus changes not sent yet ---------- */
+
+const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : 'https://healthlog.152.69.178.242.sslip.io'
+const KEY = 'xmas-2026'
+let saved = read()
+
+function read() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY))
+    if (s && s.items && Array.isArray(s.outbox)) return s
+  } catch { /* first visit, or unreadable: start fresh */ }
+  return { rev: 0, items: {}, outbox: [] }
+}
+function store() {
+  try { localStorage.setItem(KEY, JSON.stringify(saved)) } catch { /* private mode: still works until closed */ }
+}
+
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => (n % 36).toString(36)).join('')
+
+/** The same rules as applyOp in server/routes/xmas.js. */
+function applyOp(items, op) {
+  if (op.op === 'reset') {
+    for (const id of Object.keys(items)) {
+      if (op.mode === 'all') delete items[id]
+      else delete items[id].done
+    }
+  } else if (!items[op.task]?.deleted) {
+    items[op.task] = { ...items[op.task], ...op.fields }
+  }
+}
+
+/** Every task in one section, in order, with this phone's unsent changes on top. */
+function tasks(section) {
+  const items = JSON.parse(JSON.stringify(saved.items))
+  for (const op of saved.outbox) applyOp(items, op)
+  const ids = new Set([...BUILT_IN.keys(), ...Object.keys(items)])
+  return [...ids]
+    .map((id) => ({ id, done: false, note: '', time: '', order: 0, ...BUILT_IN.get(id), ...items[id] }))
+    .filter((t) => t.section === section && t.title && !t.deleted)
+    // Christmas Day runs on the clock. Christmas Eve stays in list order.
+    .sort((a, b) => (section === 'day' && (a.time || '99').localeCompare(b.time || '99')) || a.order - b.order)
+}
+
+function change(op) {
+  saved.outbox.push({ id: randomId(), ...op })
+  store()
+  render()
+  sync()
+}
+const setTask = (task, fields) => change({ op: 'set', task, fields })
+
+/* ---------- sync ---------- */
+
+let syncing = false
+let again = false
+let failures = 0
+let ended = false
+let timer
+
+async function sync() {
+  if (ended) return
+  if (syncing) { again = true; return }
+  syncing = true
+  again = false
+  clearTimeout(timer)
+  const ops = saved.outbox.slice(0, 20)
+  const abort = new AbortController()
+  const timeout = setTimeout(() => abort.abort(), 8000)
+  try {
+    const response = ops.length
+      ? await fetch(`${API}/api/xmas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ops }), signal: abort.signal })
+      : await fetch(`${API}/api/xmas?rev=${saved.rev}`, { signal: abort.signal })
+    if (response.status === 410) ended = true
+    if (!response.ok && !(ops.length && response.status === 400)) throw new Error(`HTTP ${response.status}`)
+    const reply = await response.json()
+    // Sent, or refused for good (400): either way, never send it again.
+    const sent = new Set(ops.map((op) => op.id))
+    saved.outbox = saved.outbox.filter((op) => !sent.has(op.id))
+    if (reply.items) { saved.rev = reply.rev; saved.items = reply.items }
+    store()
+    failures = 0
+  } catch {
+    failures++
+  }
+  clearTimeout(timeout)
+  syncing = false
+  render()
+  if (!failures && (again || saved.outbox.length)) return sync()
+  if (!document.hidden) timer = setTimeout(sync, failures ? Math.min(30, 2 ** failures) * 1000 : 4000)
+}
+
+function syncText() {
+  const n = saved.outbox.length
+  if (ended) return 'Sync has ended'
+  if (failures) return n ? `Offline, ${n} to send` : 'Offline'
+  return saved.rev || !syncing ? 'Synced' : 'Connecting'
+}
+
+/* ---------- clock ---------- */
+
+const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+function clock(time) {
+  const h = Number(time.slice(0, 2))
+  return `${h % 12 || 12}:${time.slice(3)}${h < 12 ? 'am' : 'pm'}`
+}
+
+/** Minutes into Christmas Day; -1 before it, null after it. */
+function christmasMinutes() {
+  const d = new Date()
+  if (d.getMonth() === 11 && d.getDate() > 25) return null
+  return d.getMonth() === 11 && d.getDate() === 25 ? d.getHours() * 60 + d.getMinutes() : -1
+}
+
+/**
+ * What to do now and after that. "Now" is the first unticked task of the latest
+ * time that has come round, so one forgotten tick at 6:30 does not hold up the
+ * whole day; those are counted as `earlier`.
+ */
+function nowNext(list) {
+  const m = christmasMinutes()
+  if (m === null) return null
+  const open = list.filter((t) => t.time && !t.done)
+  const due = open.filter((t) => minutes(t.time) <= m)
+  const slot = due.length ? due[due.length - 1].time : ''
+  const earlier = due.filter((t) => t.time < slot)
+  const queue = open.slice(earlier.length)
+  const now = due.length ? queue.shift() : null
+  return { m, now, next: queue[0] ?? null, earlier, current: (now ?? queue[0])?.id }
+}
+
+/** "in 1 hr 10 min", or nothing when it is due already or today is not the day. */
+function untilText(task, m) {
+  const left = minutes(task.time) - m
+  if (m < 0 || left <= 0) return ''
+  const h = Math.floor(left / 60)
+  return ['in', h && `${h} hr`, left % 60 && `${left % 60} min`].filter(Boolean).join(' ')
+}
+
+/* ---------- drawing ---------- */
+
+const $ = (id) => document.getElementById(id)
+const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text ?? '' })
+function put(node, text) { if (node.textContent !== text) node.textContent = text }
+
+const NAMES = { eve: 'Christmas Eve', day: 'Christmas Day' }
+const today = () => new Date().toDateString()
+let tab = firstTab()
+let editing = false
+const open = new Set() // ids with their note showing
+const rows = new Map() // id -> <li>
+
+/** The tab in use today if there is one, else whichever day it is. */
+function firstTab() {
+  try {
+    const last = JSON.parse(localStorage.getItem(`${KEY}-tab`))
+    if (last.on === today() && NAMES[last.tab]) return last.tab
+  } catch { /* none yet */ }
+  const d = new Date()
+  return d.getMonth() === 11 && d.getDate() >= 25 ? 'day' : 'eve'
+}
+
+function render() {
+  const list = tasks(tab)
+  const plan = tab === 'day' ? nowNext(list) : null
+  const done = list.filter((t) => t.done).length
+
+  document.body.classList.toggle('editing', editing)
+  put($('heading'), NAMES[tab])
+  put($('sync'), syncText())
+  put($('count'), `${done} of ${list.length} done`)
+  $('fill').style.width = `${list.length ? (done / list.length) * 100 : 0}%`
+  $('track').setAttribute('aria-valuemax', list.length)
+  $('track').setAttribute('aria-valuenow', done)
+  for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-pressed', b.dataset.tab === tab)
+  $('salads').hidden = tab !== 'day'
+  $('editbar').hidden = !editing
+  $('edit').hidden = editing
+  drawBanner(plan, list)
+
+  const ul = $('list')
+  const wanted = new Set(list.map((t) => t.id))
+  for (const [id, li] of rows) if (!wanted.has(id)) { li.remove(); rows.delete(id) }
+  list.forEach((task, i) => {
+    const li = rows.get(task.id) ?? newRow(task.id)
+    paint(li, task, plan?.current === task.id, i > 0 && task.time && task.time === list[i - 1].time)
+    if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] ?? null)
+  })
+}
+
+function newRow(id) {
+  const li = $('row').content.firstElementChild.cloneNode(true)
+  li.dataset.id = id
+  li.querySelector('.note').id = `note-${id}`
+  li.querySelector('.more').setAttribute('aria-controls', `note-${id}`)
+  rows.set(id, li)
+  return li
+}
+
+function paint(li, task, current, sameTime) {
+  const part = (name) => li.querySelector(`.${name}`)
+  li.classList.toggle('is-done', task.done)
+  li.classList.toggle('is-current', !!current && !editing)
+  li.classList.toggle('same-time', !!sameTime)
+  const tick = part('tick')
+  if (editing) {
+    tick.removeAttribute('role')
+    tick.removeAttribute('aria-checked')
+    tick.setAttribute('aria-label', `Edit: ${task.title}`)
+  } else {
+    tick.setAttribute('role', 'checkbox')
+    tick.setAttribute('aria-checked', task.done)
+    tick.removeAttribute('aria-label')
+  }
+  put(part('time'), task.time ? clock(task.time) : '')
+  part('time').hidden = !task.time
+  put(part('name'), task.title)
+  put(part('note'), task.note)
+  const showing = !!task.note && open.has(task.id)
+  part('note').hidden = !showing
+  part('more').hidden = !task.note || editing
+  part('more').setAttribute('aria-expanded', showing)
+  part('salad').hidden = !task.salad || editing
+}
+
+function drawBanner(plan, list) {
+  const banner = $('banner')
+  const lines = []
+  const line = (label, task, isNow) => {
+    const until = untilText(task, plan.m)
+    const b = el('button', isNow ? 'is-now' : until ? 'soon' : '')
+    b.type = 'button'
+    b.dataset.go = task.id
+    const side = el('span', 'label', label)
+    side.append(el('span', 'when', clock(task.time)))
+    const body = el('span', '')
+    body.append(el('span', 'what', task.title))
+    if (until) body.append(el('span', 'when', until))
+    b.append(side, body)
+    return b
+  }
+  const message = (label, text) => {
+    const p = el('div', '')
+    p.append(el('span', 'label', label), el('span', '', text))
+    return p
+  }
+  if (plan && list.some((t) => t.time)) {
+    if (!plan.now && !plan.next) lines.push(message('Now', 'All done. Merry Christmas!'))
+    else if (plan.m < 0) lines.push(line('First', plan.next))
+    else {
+      lines.push(plan.now ? line('Now', plan.now, true) : message('Now', 'Nothing due right now'))
+      if (plan.next) lines.push(line('Next', plan.next))
+    }
+    if (plan.earlier.length) {
+      const n = plan.earlier.length
+      const b = el('button', 'earlier', n === 1 ? '1 earlier task isn’t ticked' : `${n} earlier tasks aren’t ticked`)
+      b.type = 'button'
+      b.dataset.go = plan.earlier[0].id
+      lines.push(b)
+    }
+  }
+  // Leave it alone when nothing changed, so a tap is never lost to a redraw.
+  const next = el('div', '')
+  next.append(...lines)
+  if (next.innerHTML !== banner.innerHTML) banner.replaceChildren(...next.childNodes)
+  banner.hidden = !lines.length
+}
+
+function goTo(id, behavior = 'smooth') {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) behavior = 'auto'
+  rows.get(id)?.scrollIntoView({ block: 'center', behavior })
+}
+
+/* ---------- taps ---------- */
+
+const find = (id) => tasks(tab).find((t) => t.id === id)
+
+$('list').addEventListener('click', (e) => {
+  const li = e.target.closest('.task')
+  const task = li && find(li.dataset.id)
+  if (!task) return
+  if (e.target.closest('.more')) {
+    if (!open.delete(task.id)) open.add(task.id)
+    render()
+  } else if (e.target.closest('.salad')) {
+    const table = $('saladsheet').querySelector('table')
+    table.className = `at-${task.salad}`
+    $('saladsheet').showModal()
+    $('saladsheet').scrollTop = 0 // opening focuses Close, which scrolls down to it
+  } else if (editing) openEditor(task)
+  else setTask(task.id, { done: !task.done })
+})
+
+$('banner').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-go]')?.dataset.go
+  if (id) goTo(id)
+})
+
+const scrolls = {}
+for (const b of document.querySelectorAll('.tab')) {
+  b.addEventListener('click', () => {
+    if (b.dataset.tab === tab) return
+    scrolls[tab] = scrollY
+    tab = b.dataset.tab
+    try { localStorage.setItem(`${KEY}-tab`, JSON.stringify({ tab, on: today() })) } catch { /* fine */ }
+    render()
+    scrollTo(0, scrolls[tab] ?? 0)
+  })
+}
+
+function setEditing(on) { editing = on; render() }
+$('edit').addEventListener('click', () => setEditing(true))
+$('finish').addEventListener('click', () => setEditing(false))
+$('add').addEventListener('click', () => openEditor(null))
+
+/* ---------- add / edit / delete ---------- */
+
+let subject = null // the task being edited; null when adding
+let sure = false
+
+function openEditor(task) {
+  subject = task
+  sure = false
+  put($('editor-title'), task ? 'Edit task' : `Add to ${NAMES[tab]}`)
+  $('f-title').value = task?.title ?? ''
+  $('f-time').value = task?.time ?? ''
+  $('f-note').value = task?.note ?? ''
+  $('f-delete').hidden = !task
+  put($('f-delete'), 'Delete task')
+  $('editor').showModal()
+  // Adding needs the keyboard. Editing might only be a delete or a new time.
+  if (!task) $('f-title').focus()
+  else $('f-cancel').focus({ preventScroll: true })
+}
+
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const now = { title: $('f-title').value.replace(/\s+/g, ' ').trim(), time: $('f-time').value.slice(0, 5), note: $('f-note').value.replace(/\s+/g, ' ').trim() }
+  if (!now.title) { $('f-title').focus(); return }
+  if (subject) {
+    // Only what changed, so it cannot undo the other phone's edit to the rest.
+    const fields = Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== subject[key]))
+    if (Object.keys(fields).length) setTask(subject.id, fields)
+  } else {
+    const id = `u${randomId()}`
+    setTask(id, { section: tab, order: Date.now(), ...now })
+    goTo(id)
+  }
+  $('editor').close()
+})
+$('f-title').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('form').requestSubmit() }
+})
+$('f-notime').addEventListener('click', () => { $('f-time').value = '' })
+$('f-cancel').addEventListener('click', () => $('editor').close())
+$('f-delete').addEventListener('click', () => {
+  if (!sure) { sure = true; put($('f-delete'), 'Tap again to delete'); return }
+  setTask(subject.id, { deleted: true })
+  $('editor').close()
+})
+
+/* ---------- reset, salad card, closing sheets ---------- */
+
+$('reset').addEventListener('click', () => $('resetter').showModal())
+for (const b of document.querySelectorAll('[data-reset]')) {
+  b.addEventListener('click', () => { change({ op: 'reset', mode: b.dataset.reset }); $('resetter').close() })
+}
+for (const box of [$('salads'), $('saladsheet').querySelector('.card')]) box.append($('saladcard').content.cloneNode(true))
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close())
+for (const d of [$('resetter'), $('saladsheet')]) {
+  d.addEventListener('click', (e) => { // a tap outside the sheet
+    const r = d.getBoundingClientRect()
+    if (e.target === d && e.clientY < r.top) d.close()
+  })
+}
+// Keep the sheet above the phone's keyboard.
+window.visualViewport?.addEventListener('resize', () => {
+  const v = window.visualViewport
+  document.documentElement.style.setProperty('--keyboard', `${Math.max(0, innerHeight - v.height - v.offsetTop)}px`)
+})
+
+/* ---------- start ---------- */
+
+/** On the day itself, start at the task that is due. */
+function goToCurrent() {
+  if (tab !== 'day' || !(christmasMinutes() >= 0)) return
+  history.scrollRestoration = 'manual' // or a refresh puts the old position back on top
+  goTo(nowNext(tasks('day'))?.current, 'auto')
+}
+let openedOn = today()
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearTimeout(timer); return }
+  const newDay = openedOn !== today() // left open overnight
+  if (newDay) { openedOn = today(); tab = firstTab() }
+  failures = 0
+  render()
+  if (newDay) goToCurrent()
+  sync()
+})
+addEventListener('online', () => { failures = 0; sync() })
+addEventListener('storage', (e) => { if (e.key === KEY) { saved = read(); render() } })
+setInterval(render, 15000) // the clock moves on
+
+render()
+goToCurrent()
+sync()
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {})
+</script>
+</body>
+</html>

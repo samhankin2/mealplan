@@ -36,6 +36,13 @@ writes `dist/api-config.js` from the repository variable `API_BASE_URL` (the
 HealthLog API origin). One-time setup: create the repo, set that variable, and
 choose "GitHub Actions" as the Pages source.
 
+## Christmas list
+
+`public/xmas/` is a separate, disposable page at `<user>.github.io/mealplan/xmas/`:
+one hand-written `index.html`, plus `sw.js` so it opens offline and an icon.
+Vite copies it as is. It syncs through HealthLog's open `/api/xmas`, which stops
+on 8 January 2027. Delete the folder after that.
+
 ## Build plan
 
 M0 foundations (this) → M1 history import → M2 weekly planner → M3 weekly
